@@ -190,6 +190,19 @@ class EventsTest extends AbstractProfileTest {
         assertThat(batch.jsonList().get(0).get("id")).isEqualTo(accounts.get(0).id().toString());
     }
 
+    @Test
+    void resolvesAccountByUsernameOnlyForActiveProfiles() {
+        Account active = createActive(uniqueUsername());
+        Account pending = createPending(uniqueUsername());
+        String read = serviceToken(SERVICE_READ);
+
+        Response found = http().get("/internal/profiles/by-username/" + active.username().toUpperCase(), read);
+        assertThat(found.status()).as(found.body()).isEqualTo(200);
+        assertThat(found.json().get("id")).isEqualTo(active.id().toString());
+        assertThat(http().get("/internal/profiles/by-username/" + pending.username(), read).status()).isEqualTo(404);
+        assertThat(http().get("/internal/profiles/by-username/nao.existe.mesmo", read).status()).isEqualTo(404);
+    }
+
     private static String enc(String value) {
         return java.net.URLEncoder.encode(value, java.nio.charset.StandardCharsets.UTF_8);
     }

@@ -113,7 +113,7 @@ profile_service/
 | Arquivo | O que representa |
 | --- | --- |
 | `ProfileController.java` | `GET /api/usuarios` (`?username=`/`?id=`), `GET /api/usuarios/me`, `GET /api/usuarios/search`, `PATCH /api/usuarios/{id}`, `PATCH /api/img/usuarios/{id}` (multipart); quem age vem sempre do token |
-| `InternalProfileController.java` | `/internal/profiles`: `PUT`/`DELETE /{uuid}` (`profiles:write`), `GET /{uuid}`, `POST /batch-get` e listagem paginada para bootstrap (`profiles:read`) |
+| `InternalProfileController.java` | `/internal/profiles`: `PUT`/`DELETE /{uuid}` (`profiles:write`), `GET /{uuid}`, `GET /by-username/{username}` (só o id da conta, para o login por username do auth), `POST /batch-get` e listagem paginada para bootstrap (`profiles:read`) |
 | `MediaController.java` | `GET /media/avatars/{key}`: JPEG com tipo fixo, `nosniff` e cache imutável |
 | `Dtos.java` | `PublicProfile` (o que qualquer usuário vê), `OwnerProfile` (inclui dados pessoais) e requisições, com nomes do contrato do frontend |
 | `ApiError.java` | Corpo de erro `{ mensagem, sucesso: false, codigo }` |

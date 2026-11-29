@@ -191,6 +191,13 @@ public class ProfileService {
         return profiles.findById(id);
     }
 
+    /** Perfil ativo pelo username (normalizado como no cadastro); vazio se não existir ou ainda não confirmado. */
+    @Transactional(readOnly = true)
+    public Optional<Profile> activeByUsername(String username) {
+        return profiles.findByUsername(ProfileRules.normalizeUsername(username))
+                .filter(p -> p.getStatus() == ProfileStatus.ACTIVE);
+    }
+
     @Transactional(readOnly = true)
     public List<Profile> activeByIds(Collection<UUID> ids) {
         return profiles.findByIdInAndStatus(ids, ProfileStatus.ACTIVE);

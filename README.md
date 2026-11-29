@@ -42,6 +42,7 @@ Erros: `{ "mensagem", "sucesso": false, "codigo" }`.
 | `PUT /internal/profiles/{uuid}` | `profiles:write` | Criação idempotente no cadastro (o auth chama). Devolve `{ accountId, created }` |
 | `DELETE /internal/profiles/{uuid}` | `profiles:write` | Compensação: só perfis ainda `PENDING` |
 | `GET /internal/profiles/{uuid}`, `POST /internal/profiles/batch-get` | `profiles:read` | Visão pública |
+| `GET /internal/profiles/by-username/{username}` | `profiles:read` | Resolve o username (ativo) para `{ id }`; usado pelo auth no login por username. `404` se não existir |
 | `GET /internal/profiles?cursor=&limit=` | `profiles:read` | **Bootstrap** de novos consumidores (cópia local), paginado |
 
 O token de serviço é um JWT RS256 de 5 min emitido pelo authentication_service (`sub=svc:authentication-service`,
