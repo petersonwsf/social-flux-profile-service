@@ -34,6 +34,10 @@ public class InternalProfileController {
 
     private static final int MAX_PAGE = 200;
 
+    /** Referência mínima à conta dona do perfil. */
+    record AccountRef(String id) {
+    }
+
     private final ProfileService profiles;
 
     public InternalProfileController(ProfileService profiles) {
@@ -62,6 +66,14 @@ public class InternalProfileController {
         return profiles.byId(id)
                 .filter(p -> p.getStatus() == com.socialflux.profile.domain.ProfileStatus.ACTIVE)
                 .map(PublicProfile::of)
+                .orElseThrow(() -> ApiException.notFound("Usuário não encontrado"));
+    }
+
+    /** Resolve o username para o id da conta (login por username no auth). Só perfis ativos; só devolve o id. */
+    @GetMapping("/by-username/{username}")
+    AccountRef byUsername(@PathVariable String username) {
+        return profiles.activeByUsername(username)
+                .map(p -> new AccountRef(p.getId().toString()))
                 .orElseThrow(() -> ApiException.notFound("Usuário não encontrado"));
     }
 
