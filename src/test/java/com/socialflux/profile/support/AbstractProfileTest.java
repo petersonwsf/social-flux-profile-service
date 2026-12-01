@@ -11,6 +11,7 @@ import com.nimbusds.jwt.SignedJWT;
 import com.socialflux.events.OutboxRelay;
 import com.socialflux.media.storage.MediaStorage;
 import com.socialflux.profile.events.AccountEventHandler;
+import com.socialflux.profile.events.BlockEventHandler;
 import com.sun.net.httpserver.HttpServer;
 import io.zonky.test.db.postgres.embedded.EmbeddedPostgres;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -168,6 +169,41 @@ public abstract class AbstractProfileTest {
         accountEvents.handle("""
                 {"id":"%s","type":"%s","occurredAt":"2026-01-01T00:00:00Z","aggregateId":"%s","aggregateVersion":1,"data":{}}
                 """.formatted(UUID.randomUUID(), type, accountId));
+    }
+
+    // ------------------------------------------------------------------ bloqueios (eventos do grafo)
+
+    @Autowired
+    protected BlockEventHandler blockEvents;
+
+    private static final java.util.concurrent.atomic.AtomicLong BLOCK_CLOCK =
+            new java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis());
+
+    /** UUIDv7 sempre MAIOR que o anterior (o do serviço real é ordenável no tempo; aqui a ordem é garantida). */
+    protected static UUID newBlockId() {
+        long millis = BLOCK_CLOCK.incrementAndGet();
+        return new UUID((millis << 16) | 0x7000L, 0x8000000000000000L | System.nanoTime() & 0x3FFFFFFFFFFFFFFFL);
+    }
+
+    /** {@code blocker} bloqueia {@code blocked} (como o grafo publica: {@code block.created.v1}). Devolve o id do bloqueio. */
+    protected UUID block(Account blocker, Account blocked) {
+        UUID blockId = newBlockId();
+        blockEvents.handle(blockEventJson(UUID.randomUUID(), "block.created.v1", blockId, blocker.id(), blocked.id(),
+                java.time.Instant.now()));
+        return blockId;
+    }
+
+    protected void unblock(UUID blockId, Account blocker, Account blocked) {
+        blockEvents.handle(blockEventJson(UUID.randomUUID(), "block.removed.v1", blockId, blocker.id(), blocked.id(), null));
+    }
+
+    protected static String blockEventJson(UUID messageId, String type, UUID blockId, UUID blocker, UUID blocked,
+                                           java.time.Instant createdAt) {
+        String extra = createdAt == null ? "" : ",\"createdAt\":\"" + createdAt + "\"";
+        return """
+                {"id":"%s","type":"%s","occurredAt":"2026-01-01T00:00:00Z","aggregateId":"%s","aggregateVersion":1,
+                 "data":{"blockId":"%s","blockerId":"%s","blockedId":"%s"%s}}
+                """.formatted(messageId, type, blockId, blockId, blocker, blocked, extra);
     }
 
     protected List<String> outboxTypes(UUID aggregateId) {

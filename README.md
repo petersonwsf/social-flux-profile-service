@@ -12,12 +12,14 @@ Navegador ─► Caddy ──► /api/usuarios*, PATCH /api/img/usuarios/*, /med
                        (cookie -> Bearer; forward_auth no auth confere a revogação)
 authentication_service ──PUT /internal/profiles/{uuid} (token de serviço)──► profile_service   (cadastro)
 authentication_service ──account.registered.v1 / account.deleted.v1 (RabbitMQ)──► profile_service
+social_graph_service ──block.created.v1 / block.removed.v1 (RabbitMQ)──► profile_service   (cópia local dos bloqueios)
 profile_service ──profile.created|updated|privacy-changed|deleted.v1 (RabbitMQ)──► social_graph_service, post_service e notification_service (cópias locais do perfil)
 ```
 
 - **Identidade:** o perfil tem o **mesmo UUID da conta** (`sub` do JWT). O serviço **nunca** usa um id vindo do cliente
   como autoridade: a rota `PATCH /api/usuarios/{id}` só aceita o `id` (UUID) do próprio usuário autenticado
   e ignora o `id` do corpo.
+- **Bloqueio:** a visão pública some nos dois sentidos (perfil e busca respondem como se o outro não existisse). Não afeta `/internal/**` (serviço a serviço, sem "quem consulta") nem `/media/avatars/*` (a chave é aleatória e a lista "usuários bloqueados" do grafo precisa mostrar o avatar de quem foi bloqueado).
 - **Quem vê o quê (D3/D9):** qualquer usuário autenticado vê a visão **pública** (`id` = UUID da conta, `username`, `nome`,
   `biografia`, `foto_perfil`, `foto_url`, `privado`) — inclusive de contas privadas; **telefone, sexo e data de nascimento só o
   dono** vê (`GET /api/usuarios/me` e a própria visão em `GET /api/usuarios`). E-mail pertence ao authentication_service.
@@ -26,9 +28,9 @@ profile_service ──profile.created|updated|privacy-changed|deleted.v1 (Rabbit
 
 | Rota | Descrição |
 | --- | --- |
-| `GET /api/usuarios?username=` / `?id=` | Perfil (público; do dono inclui dados pessoais). `id` é o UUID da conta (outro formato: 400). 404 uniforme |
+| `GET /api/usuarios?username=` / `?id=` | Perfil (público; do dono inclui dados pessoais). `id` é o UUID da conta (outro formato: 400). 404 uniforme. **Com bloqueio entre quem consulta e o perfil, em qualquer sentido, também 404** (idêntico ao de um usuário inexistente); o próprio perfil nunca é bloqueado |
 | `GET /api/usuarios/me` | Perfil do usuário logado |
-| `GET /api/usuarios/search?search=` | 2–50 caracteres, curingas do `LIKE` escapados, ordenado por relevância, máx. 10, 60/min por usuário |
+| `GET /api/usuarios/search?search=` | 2–50 caracteres, curingas do `LIKE` escapados, ordenado por relevância, máx. 10, 60/min por usuário. Quem tem bloqueio com quem pesquisa (em qualquer sentido) não aparece, e o limite de 10 conta só os visíveis |
 | `PATCH /api/usuarios/{id}` | `username`, `nome`, `biografia`, `privado` (todos opcionais). Username é livre (D7), 3–30 chars `a-z0-9._` |
 | `PATCH /api/img/usuarios/{id}` | multipart `foto_perfil` (PNG, JPEG ou WebP, ≤ 5 MB, ≤ 16 MP; orientação EXIF corrigida; PNG/WebP animados e GIF recusados); `foto_antiga` é ignorado. 503 `servidor_ocupado` se o limite de processamentos simultâneos estiver cheio |
 | `GET /media/avatars/{chave}` | Avatar (D8: público), JPEG 256×256 re-codificado, `nosniff`, cache imutável; lido do bucket `avatars` do RustFS |
@@ -52,7 +54,7 @@ O token de serviço é um JWT RS256 de 5 min emitido pelo authentication_service
 
 Publica (via **outbox transacional**): `profile.created.v1`, `profile.updated.v1`, `profile.privacy-changed.v1`,
 `profile.deleted.v1`. O payload é o estado **público** + `aggregateVersion` (consumidores ignoram versões antigas); **nunca**
-carrega telefone, sexo, nascimento ou e-mail. Consome: `account.registered.v1` (ativa o perfil `PENDING → ACTIVE`) e
+carrega telefone, sexo, nascimento ou e-mail. Consome `block.created.v1` / `block.removed.v1` (fila `profile-service.block-events`, ligação `block.#`) do `social_graph_service`: guarda só o bloqueio de `blockId` (UUIDv7) mais novo do par em `block_edge`, e um `removed` deixa túmulo em `block_removed` (podado após 7 dias) que barra o `created` atrasado do mesmo bloqueio. Consome também: `account.registered.v1` (ativa o perfil `PENDING → ACTIVE`) e
 `account.deleted.v1` (apaga dados pessoais e libera o username). Consumo idempotente (tabela `processed_message`). Outbox, inbox e publicador vêm da biblioteca
 [`libs/socialflux-events`](../libs/socialflux-events/README.md).
 Falhas repetidas vão para a fila `socialflux.events.dead`.
