@@ -58,8 +58,9 @@ class SearchTest extends AbstractProfileTest {
         }
         String token = created.get(0).token();
 
-        assertThat(http().get("/api/usuarios/search?search=a", token).status()).isEqualTo(400);
+        assertThat(http().get("/api/usuarios/search?search=a", token).status()).isEqualTo(200);   // 1 caractere já pesquisa
         assertThat(http().get("/api/usuarios/search", token).status()).isEqualTo(400);
+        assertThat(http().get("/api/usuarios/search?search=%20%20", token).status()).isEqualTo(400);
         assertThat(http().get("/api/usuarios/search?search=" + "a".repeat(51), token).status()).isEqualTo(400);
         assertThat(http().get("/api/usuarios/search?search=" + tag, token).jsonList()).hasSize(10);
     }

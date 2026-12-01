@@ -30,7 +30,7 @@ profile_service ──profile.created|updated|privacy-changed|deleted.v1 (Rabbit
 | --- | --- |
 | `GET /api/usuarios?username=` / `?id=` | Perfil (público; do dono inclui dados pessoais). `id` é o UUID da conta (outro formato: 400). 404 uniforme. **Com bloqueio entre quem consulta e o perfil, em qualquer sentido, também 404** (idêntico ao de um usuário inexistente); o próprio perfil nunca é bloqueado |
 | `GET /api/usuarios/me` | Perfil do usuário logado |
-| `GET /api/usuarios/search?search=` | 2–50 caracteres, curingas do `LIKE` escapados, ordenado por relevância, máx. 10, 60/min por usuário. Quem tem bloqueio com quem pesquisa (em qualquer sentido) não aparece, e o limite de 10 conta só os visíveis |
+| `GET /api/usuarios/search?search=` | 1–50 caracteres, curingas do `LIKE` escapados, ordenado por relevância, máx. 10, 60/min por usuário. Quem tem bloqueio com quem pesquisa (em qualquer sentido) não aparece, e o limite de 10 conta só os visíveis |
 | `PATCH /api/usuarios/{id}` | `username`, `nome`, `biografia`, `privado` (todos opcionais). Username é livre (D7), 3–30 chars `a-z0-9._` |
 | `PATCH /api/img/usuarios/{id}` | multipart `foto_perfil` (PNG, JPEG ou WebP, ≤ 5 MB, ≤ 16 MP; orientação EXIF corrigida; PNG/WebP animados e GIF recusados); `foto_antiga` é ignorado. 503 `servidor_ocupado` se o limite de processamentos simultâneos estiver cheio |
 | `GET /media/avatars/{chave}` | Avatar (D8: público), JPEG 256×256 re-codificado, `nosniff`, cache imutável; lido do bucket `avatars` do RustFS |

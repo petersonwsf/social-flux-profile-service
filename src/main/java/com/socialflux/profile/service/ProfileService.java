@@ -220,8 +220,8 @@ public class ProfileService {
     @Transactional(readOnly = true)
     public List<Profile> search(String raw, UUID viewer) {
         String query = raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
-        if (query.length() < 2 || query.length() > 50) {
-            throw ApiException.badRequest("invalid_search", "Digite de 2 a 50 caracteres para pesquisar");
+        if (query.isEmpty() || query.length() > 50) {
+            throw ApiException.badRequest("invalid_search", "Digite de 1 a 50 caracteres para pesquisar");
         }
         String escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
         return profiles.search(query, escaped + "%", "%" + escaped + "%", viewer, 10);
