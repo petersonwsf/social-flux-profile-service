@@ -3,6 +3,7 @@ package com.socialflux.profile.service;
 import com.socialflux.audit.AuditEntry;
 import com.socialflux.audit.AuditRecorder;
 import com.socialflux.events.Outbox;
+import com.socialflux.profile.domain.BlockEdgeRepository;
 import com.socialflux.profile.domain.Profile;
 import com.socialflux.profile.domain.ProfileRepository;
 import com.socialflux.profile.domain.ProfileStatus;
@@ -54,14 +55,16 @@ public class ProfileService {
     }
 
     private final ProfileRepository profiles;
+    private final BlockEdgeRepository blocks;
     private final Outbox outbox;
     private final StorageService storage;
     private final AuditRecorder audit;
     private final Clock clock;
 
-    public ProfileService(ProfileRepository profiles, Outbox outbox, StorageService storage, AuditRecorder audit,
-                          Clock clock) {
+    public ProfileService(ProfileRepository profiles, BlockEdgeRepository blocks, Outbox outbox, StorageService storage,
+                          AuditRecorder audit, Clock clock) {
         this.profiles = profiles;
+        this.blocks = blocks;
         this.outbox = outbox;
         this.storage = storage;
         this.audit = audit;
@@ -156,6 +159,7 @@ public class ProfileService {
         profile.setPrivate(false);
         profile.touch(clock.instant());
         profiles.save(profile);
+        blocks.deleteAllOf(id);   // os bloqueios locais da conta excluída (nos dois sentidos)
 
         // Perfis que nunca chegaram a ser publicados (PENDING) não têm o que desfazer nos consumidores.
         if (wasProjected) {
@@ -174,11 +178,15 @@ public class ProfileService {
         return profiles.findById(accountId).filter(p -> p.getStatus() != ProfileStatus.DELETED);
     }
 
-    /** Perfil visível para {@code viewer}: ativo, ou o próprio (mesmo ainda pendente). */
+    /**
+     * Perfil visível para {@code viewer}: ativo, ou o próprio (mesmo ainda pendente). Com bloqueio entre os dois, em qualquer
+     * sentido, o perfil é invisível (404 igual a "não existe": ninguém descobre que foi bloqueado); o próprio perfil nunca é.
+     */
     @Transactional(readOnly = true)
     public Optional<Profile> findVisible(Optional<Profile> candidate, UUID viewer) {
         return candidate.filter(p -> p.getStatus() == ProfileStatus.ACTIVE
-                || (p.getId().equals(viewer) && p.getStatus() == ProfileStatus.PENDING));
+                        || (p.getId().equals(viewer) && p.getStatus() == ProfileStatus.PENDING))
+                .filter(p -> p.getId().equals(viewer) || !blocks.existsBetween(viewer, p.getId()));
     }
 
     @Transactional(readOnly = true)
@@ -208,14 +216,15 @@ public class ProfileService {
         return profiles.pageAfter(afterTs, afterId, limit);
     }
 
+    /** Busca por username/nome. Quem tem bloqueio com {@code viewer} (em qualquer sentido) não aparece. */
     @Transactional(readOnly = true)
-    public List<Profile> search(String raw) {
+    public List<Profile> search(String raw, UUID viewer) {
         String query = raw == null ? "" : raw.strip().toLowerCase(Locale.ROOT);
         if (query.length() < 2 || query.length() > 50) {
             throw ApiException.badRequest("invalid_search", "Digite de 2 a 50 caracteres para pesquisar");
         }
         String escaped = query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
-        return profiles.search(query, escaped + "%", "%" + escaped + "%", 10);
+        return profiles.search(query, escaped + "%", "%" + escaped + "%", viewer, 10);
     }
 
     // ------------------------------------------------------------------ edição

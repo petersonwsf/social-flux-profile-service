@@ -19,6 +19,7 @@ import org.springframework.context.annotation.Configuration;
 public class Amqp {
 
     public static final String ACCOUNT_QUEUE = "profile-service.account-events";
+    public static final String BLOCK_QUEUE = "profile-service.block-events";
 
     /** Eventos da conta (cadastro/exclusão) publicados pelo authentication_service. */
     @Bean
@@ -30,6 +31,18 @@ public class Amqp {
     Binding accountBinding(@Qualifier("accountQueue") Queue accountQueue,
                            @Qualifier(EventQueues.EXCHANGE_BEAN) TopicExchange exchange) {
         return EventQueues.bind(accountQueue, exchange, "account.#");
+    }
+
+    /** Bloqueios entre usuários (criar/desfazer) publicados pelo social_graph_service: escondem o perfil e a busca. */
+    @Bean
+    Queue blockQueue() {
+        return EventQueues.durable(BLOCK_QUEUE);
+    }
+
+    @Bean
+    Binding blockBinding(@Qualifier("blockQueue") Queue blockQueue,
+                         @Qualifier(EventQueues.EXCHANGE_BEAN) TopicExchange exchange) {
+        return EventQueues.bind(blockQueue, exchange, "block.#");
     }
 
 }

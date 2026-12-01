@@ -24,11 +24,15 @@ public interface ProfileRepository extends JpaRepository<Profile, UUID> {
     /**
      * Busca por username/nome. Os curingas ({@code %}, {@code _}) e a barra já chegam escapados em {@code contains}/{@code prefix}
      * (a pesquisa do usuário nunca vira padrão). Ordem: username exato, prefixo do username, prefixo do nome, o restante.
+     * Quem tem bloqueio com {@code viewer} (em qualquer sentido, cópia local de {@code block.*}) não aparece.
      */
     @Query(value = """
             select * from profile p
             where p.status = 'ACTIVE'
               and (p.username like :contains escape '\\' or lower(p.display_name) like :contains escape '\\')
+              and not exists (select 1 from block_edge bk
+                              where (bk.blocker_id = :viewer and bk.blocked_id = p.id)
+                                 or (bk.blocker_id = p.id and bk.blocked_id = :viewer))
             order by case
                        when p.username = :exact then 0
                        when p.username like :prefix escape '\\' then 1
@@ -38,7 +42,7 @@ public interface ProfileRepository extends JpaRepository<Profile, UUID> {
             limit :limit
             """, nativeQuery = true)
     List<Profile> search(@Param("exact") String exact, @Param("prefix") String prefix,
-                         @Param("contains") String contains, @Param("limit") int limit);
+                         @Param("contains") String contains, @Param("viewer") UUID viewer, @Param("limit") int limit);
 
     /** Página para o bootstrap de novos consumidores, ordenada por (updated_at, id). */
     @Query(value = """

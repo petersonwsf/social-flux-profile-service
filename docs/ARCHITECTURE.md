@@ -18,6 +18,7 @@ web (ProfileController, InternalProfileController, MediaController, DTOs, erros)
         └─► AuditRecorder ─► audit_outbox ─► relay ─► audit-service        (libs/socialflux-audit)
                                               └─► outros consumidores
 events/AccountEventsListener ◄─ RabbitMQ (account.*) ─► AccountEventHandler ─► ProfileService
+events/BlockEventsListener ◄─ RabbitMQ (block.*) ─► BlockEventHandler (inbox) ─► BlockSyncService ─► block_edge / block_removed
 security (JwtDecoder via JWKS, JwtAuthorities, OriginCheckFilter, SecurityConfig) envolve tudo.
 ```
 
@@ -42,7 +43,7 @@ profile_service/
     │   └── web/                  controllers, DTOs e erros
     ├── main/resources/
     │   ├── application.yml       datasource, multipart (5 MB), RabbitMQ (retry + DLQ), Actuator e bloco `profile.*`
-    │   └── db/migration/         migrations Flyway
+    │   └── db/migration/         migrations Flyway (V4__block.sql: `block_edge` e `block_removed`, cópia local dos bloqueios)
     └── test/java/com/socialflux/profile/   testes de integração e unidade
 ```
 
@@ -66,15 +67,17 @@ profile_service/
 | Arquivo | O que representa |
 | --- | --- |
 | `Profile.java` | Entidade `profile`: UUID (= conta), username, nome de exibição, bio, chave do avatar, privado, dados pessoais (telefone, sexo, nascimento), status, versão e datas |
-| `ProfileRepository.java` | Busca por username / ids, perfis pendentes antigos e a pesquisa por username/nome ordenada por relevância (curingas escapados) |
+| `ProfileRepository.java` | Busca por username / ids, perfis pendentes antigos e a pesquisa por username/nome ordenada por relevância (curingas escapados; esconde quem tem bloqueio com quem pesquisa) |
+| `BlockEdgeRepository.java` | `block_edge` (upsert pelo bloqueio mais novo, remoção só do mesmo bloqueio, "há bloqueio entre os dois?") e `block_removed` (túmulos, poda); JDBC |
 | `ProfileStatus.java` | Enum `PENDING` (aguardando `account.registered.v1`), `ACTIVE`, `DELETED` (dados pessoais apagados) |
 
 ### `events/`
 
 | Arquivo | O que representa |
 | --- | --- |
-| `Amqp.java` | Filas `profile-service.account-events` (`account.#`) e a sua ligação; o exchange e a DLX/DLQ vêm da biblioteca |
+| `Amqp.java` | Filas `profile-service.account-events` (`account.#`) e `profile-service.block-events` (`block.#`) e as ligações; o exchange e a DLX/DLQ vêm da biblioteca |
 | `AccountEventsListener.java` | `@RabbitListener` da fila de eventos da conta; repassa ao handler |
+| `BlockEventsListener.java` / `BlockEventHandler.java` | `@RabbitListener` da fila de bloqueios e o tratador (inbox por id de mensagem; tipos desconhecidos ignorados), que delega ao `BlockSyncService` |
 | `AccountEventHandler.java` | `account.registered.v1` ativa o perfil; `account.deleted.v1` apaga os dados pessoais. Idempotente e tolerante a tipos desconhecidos |
 
 `Outbox`, `OutboxRelay`, `Inbox`, `EventPublisher`/`AmqpEventPublisher` e `EventEnvelope` vêm da biblioteca
@@ -94,7 +97,9 @@ profile_service/
 
 | Arquivo | O que representa |
 | --- | --- |
-| `ProfileService.java` | Regras do perfil: criação (interna), leitura com visão pública × do dono, busca, edição, privacidade, ativação, exclusão e descarte de pendentes; cada mudança grava o evento no outbox e a auditoria (`PROFILE_UPDATED`, `PROFILE_PRIVACY_CHANGED`, `AVATAR_CHANGED`) na mesma transação |
+| `ProfileService.java` | Regras do perfil: criação (interna), leitura com visão pública × do dono (404 com bloqueio entre quem consulta e o perfil), busca, edição, privacidade, ativação, exclusão e descarte de pendentes; cada mudança grava o evento no outbox e a auditoria (`PROFILE_UPDATED`, `PROFILE_PRIVACY_CHANGED`, `AVATAR_CHANGED`) na mesma transação |
+| `BlockSyncService.java` | Aplica `block.created/removed.v1` em `block_edge`/`block_removed` (UUIDv7 mais novo vence; fora de ordem tolerado) |
+| `BlockMaintenance.java` | Rotina horária que poda os túmulos de bloqueios desfeitos há mais de 7 dias |
 | `AvatarService.java` | Troca da foto: limita a frequência (10/h), processa a imagem, grava com chave nova e só então atualiza o banco; se o banco falhar, apaga o arquivo órfão |
 | `ProfileRules.java` | Validações no servidor: formato do username e nomes reservados, nome, bio (≤ 500), telefone, sexo e idade mínima |
 | `RateLimiter.java` | Janela deslizante em memória (busca, troca de foto) |
@@ -134,6 +139,7 @@ profile_service/
 | --- | --- |
 | `ProfileApiTest.java` | Criação interna, validações, leitura pública × do dono, edição e privacidade |
 | `SearchTest.java` | Pesquisa por username/nome, ordem por relevância, escape de curingas |
+| `BlockTest.java` | Bloqueio nos dois sentidos: perfil e busca respondem como se o outro não existisse (404 idêntico), terceiros e o próprio perfil intactos, limite da busca só com visíveis, desbloqueio, bloqueios mútuos, eventos fora de ordem/duplicados/desconhecidos, rotas internas intactas, exclusão de conta e poda de túmulos |
 | `SecurityTest.java` | 401 JSON, só RS256 válido, separação token de usuário × serviço, escopos |
 | `AvatarTest.java` | Upload de avatar ponta a ponta (formato, tamanho, chave gerada, entrega em `/media`, foto em pé com orientação EXIF, WebP aceito), com armazenamento em memória |
 | `AvatarProcessorTest.java` | Unidade: tradução das recusas da biblioteca, chaves fora do formato recusadas pelo armazenamento do bucket, formato das chaves |

@@ -75,7 +75,7 @@ public class ProfileController {
     List<PublicProfile> search(@RequestParam(required = false) String search, @AuthenticationPrincipal Jwt jwt) {
         UUID viewer = accountId(jwt);
         rateLimiter.hit("search:" + viewer, 60, Duration.ofMinutes(1));
-        return profiles.search(search).stream().map(PublicProfile::of).toList();
+        return profiles.search(search, viewer).stream().map(PublicProfile::of).toList();
     }
 
     @PatchMapping("/api/usuarios/{id}")
